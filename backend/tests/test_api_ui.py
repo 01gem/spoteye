@@ -12,7 +12,7 @@ from app import main
 from app.services import spotify_auth
 from app.web import auth
 
-HEALTH_KEYS = {"app", "frozen", "ffmpeg", "deno", "spotify_auth", "spotify_auth_expires",
+HEALTH_KEYS = {"app", "frozen", "ffmpeg", "deno", "challenge_solver", "spotify_auth", "spotify_auth_expires",
                "output_dir", "yt_dlp_version", "yt_dlp_mode", "cookies"}  # fmt: skip
 
 

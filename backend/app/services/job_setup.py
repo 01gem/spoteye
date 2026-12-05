@@ -9,10 +9,12 @@ from typing import Protocol
 
 from sqlmodel import Session, col, select
 
+from app.config import Settings
 from app.models import Job
 from app.services.filenames import MAX_FOLDER_LEN, safe_filename
-from app.services.link_parser import parse_spotify_link
+from app.services.link_parser import Source, link_source, parse_link
 from app.services.spotify_client import SpotifyClient, TrackMeta
+from app.services.youtube_client import YouTubeClient
 
 
 class TrackSource(Protocol):
@@ -24,25 +26,41 @@ class TrackSource(Protocol):
 @dataclass
 class LoadedTracks:
     kind: str  # "track" | "playlist"
-    spotify_id: str
+    spotify_id: str  # Spotify id, or the YouTube video / playlist id
     tracks: list[TrackMeta]
     playlist_name: str | None
+    source: Source = "spotify"
 
 
-def load_tracks(url: str, limit: int | None, client: TrackSource | None = None) -> LoadedTracks:
+def load_tracks(
+    url: str, limit: int | None, client: TrackSource | None = None,
+    youtube: TrackSource | None = None,
+) -> LoadedTracks:  # fmt: skip
     """Parse the link and fetch its tracks. Raises ValueError for invalid or album links.
 
-    Without a client, SpotifyClient() is created only after the link checks (CLI behaviour).
+    Spotify links use client; without one, SpotifyClient() is created only after the link checks
+    (CLI behaviour). YouTube links use youtube (default YouTubeClient()) and need no sign-in.
     """
-    kind, spotify_id = parse_spotify_link(url)
-    if kind == "album":
+    link = parse_link(url)
+    if link.kind == "album":
         raise ValueError("Album links are not supported yet.")
-    source: TrackSource = client if client is not None else SpotifyClient()
-    if kind == "track":
-        return LoadedTracks(kind, spotify_id, [source.get_track(spotify_id)], None)
-    name = source.get_playlist_name(spotify_id)
-    tracks = source.get_playlist_tracks(spotify_id)
-    return LoadedTracks(kind, spotify_id, tracks[:limit] if limit else tracks, name)
+    source: TrackSource
+    if link.source == "youtube":
+        source = youtube if youtube is not None else YouTubeClient()
+    else:
+        source = client if client is not None else SpotifyClient()
+    if link.kind == "track":
+        return LoadedTracks(link.kind, link.id, [source.get_track(link.id)], None, link.source)
+    name = source.get_playlist_name(link.id)
+    tracks = source.get_playlist_tracks(link.id)
+    return LoadedTracks(link.kind, link.id, tracks[:limit] if limit else tracks, name, link.source)
+
+
+def track_fetcher(job_url: str, settings: Settings) -> TrackSource:
+    """Where a job's tracks come from again (resume, attach): YouTube needs no sign-in."""
+    if link_source(job_url) == "youtube":
+        return YouTubeClient.for_job(job_url)
+    return SpotifyClient(settings)
 
 
 def job_target(base: Path, playlist_name: str | None) -> Path:

@@ -2,7 +2,8 @@ import { memo, useState } from 'react'
 import { errorMessage, revealFile } from '../api'
 import { trackErrorText } from '../messages'
 import { KEPT_STATUSES, MISSING_STATUSES } from '../types'
-import type { ProgressEvent, TrackRecord } from '../types'
+import type { LinkSource, ProgressEvent, TrackRecord } from '../types'
+import { youtubeWatchUrl } from '../youtube'
 import AttachButton from './AttachButton'
 import MatchPicker from './MatchPicker'
 import StatusPill from './StatusPill'
@@ -10,6 +11,8 @@ import TrackProgress from './TrackProgress'
 
 interface Props {
   jobId: number
+  /** YouTube tracks are their own source: no match picking, link to the video. */
+  source: LinkSource
   record: TrackRecord
   /** Live phase/download progress while the job works on this track. */
   progress?: ProgressEvent
@@ -20,13 +23,19 @@ interface Props {
 
 const BUSY_TITLE = 'Wait until the job has finished'
 
-function TrackRow({ jobId, record, progress, attachDisabled, onUpdated }: Props) {
+function TrackRow({ jobId, source, record, progress, attachDisabled, onUpdated }: Props) {
   const [revealError, setRevealError] = useState<string | null>(null)
   const [picking, setPicking] = useState(false)
   const revealable = KEPT_STATUSES.includes(record.status) && record.file_name !== null
   const missing = MISSING_STATUSES.includes(record.status)
+  const youtube = source === 'youtube'
   const pickable =
-    record.status === 'review_skipped' || record.status === 'not_found' || record.status === 'failed'
+    !youtube &&
+    (record.status === 'review_skipped' || record.status === 'not_found' || record.status === 'failed')
+  const videoKnown = !record.spotify_id.startsWith('unavailable-')
+  const sourceLink = youtube
+    ? videoKnown && { href: youtubeWatchUrl(record.spotify_id), label: 'Open on YouTube' }
+    : { href: `https://open.spotify.com/track/${record.spotify_id}`, label: 'Open on Spotify' }
   const pickerId = `pick-${record.id}`
 
   async function reveal() {
@@ -85,14 +94,17 @@ function TrackRow({ jobId, record, progress, attachDisabled, onUpdated }: Props)
         {revealError && <p className="text-xs text-red-400">{revealError}</p>}
         {missing && (
           <div className="flex flex-wrap items-center gap-3 pt-1 text-xs">
-            <a
-              href={`https://open.spotify.com/track/${record.spotify_id}`}
-              target="_blank"
-              rel="noreferrer"
-              className="text-green-400 underline-offset-2 hover:underline"
-            >
-              Open on Spotify
-            </a>
+            {sourceLink && (
+              <a
+                href={sourceLink.href}
+                target="_blank"
+                rel="noreferrer"
+                className={`${youtube ? 'text-red-400' : 'text-green-400'} underline-offset-2 hover:underline`}
+              >
+                {sourceLink.label}
+              </a>
+            )}
+            {youtube && !videoKnown && <span className="text-zinc-500">Video deleted or private</span>}
             {pickable && (
               <button
                 type="button"

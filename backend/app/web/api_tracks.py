@@ -9,8 +9,9 @@ from sqlmodel import Session
 
 from app.config import load_settings
 from app.db import get_session
-from app.models import MatchCache, TrackRecord, now
+from app.models import Job, MatchCache, TrackRecord, now
 from app.services.job_state import KEPT_STATUSES, job_records
+from app.services.link_parser import link_source
 from app.services.matcher import Matcher
 from app.services.reports import MISSING_STATUSES
 from app.services.spotify_client import SpotifyConfigError
@@ -48,6 +49,13 @@ def record_or_404(session: Session, job_id: int, record_id: int) -> TrackRecord:
     return record
 
 
+def reject_youtube(job: Job) -> None:
+    """YouTube playlist tracks are their own source: there is nothing to match."""
+    if link_source(job.url) == "youtube":
+        raise HTTPException(status_code=409, detail="YouTube tracks are downloaded from the video "
+                                                    "itself; there is no match to pick.")  # fmt: skip
+
+
 @router.get("/jobs/{job_id}/missing", response_model=list[RecordOut])
 def missing(job_id: int) -> list[RecordOut]:
     with get_session() as session:
@@ -59,6 +67,7 @@ def _candidates(job_id: int, record_id: int) -> list[CandidateOut]:
     """Fresh search (the match cache is ignored) scored like the automatic match."""
     with get_session() as session:
         spotify_id = record_or_404(session, job_id, record_id).spotify_id
+        reject_youtube(get_job_or_404(session, job_id))
     try:
         track = auth.require_spotify_client(load_settings()).get_track(spotify_id)
     except SpotifyConfigError as exc:
@@ -83,6 +92,7 @@ def choose(job_id: int, record_id: int, body: ChooseIn, request: Request) -> Job
     """Pin the chosen video in the match cache, reset the track, and resume the job."""
     with get_session() as session:
         job = get_job_or_404(session, job_id)
+        reject_youtube(job)
         if is_busy(request, job):
             raise HTTPException(status_code=409, detail=f"Job {job_id} is {job.status}.")
         record = record_or_404(session, job_id, record_id)

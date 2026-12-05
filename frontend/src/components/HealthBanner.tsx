@@ -16,6 +16,12 @@ function problems(health: Health): Problem[] {
   const list: Problem[] = []
   if (!health.ffmpeg) list.push(tool('FFmpeg not found', 'winget install Gyan.FFmpeg'))
   if (!health.deno) list.push(tool('Deno not found', 'winget install DenoLand.Deno'))
+  if (!health.challenge_solver) {
+    const what = health.cookies
+      ? "yt-dlp's YouTube challenge solver is missing, so downloads with your cookies file get no audio"
+      : "yt-dlp's YouTube challenge solver is missing (needed with a cookies file / Premium)"
+    list.push(tool(what, 'pip install -U yt-dlp-ejs  (in backend\\.venv, then restart the server)'))
+  }
   return list
 }
 
@@ -56,12 +62,14 @@ interface Props {
   health: Health | null
   /** The backend could not be reached. */
   error: string | null
+  /** The user has Spotify Premium (Spotify page); otherwise no Spotify sign-in notices at all. */
+  spotify: boolean
   /** SetupCard is showing its own sign-in step: skip the "missing" notice. */
   hideMissingSignIn: boolean
   onRefresh: () => void
 }
 
-export default function HealthBanner({ health, error, hideMissingSignIn, onRefresh }: Props) {
+export default function HealthBanner({ health, error, spotify, hideMissingSignIn, onRefresh }: Props) {
   if (error) {
     return (
       <div role="alert" className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200">
@@ -79,7 +87,7 @@ export default function HealthBanner({ health, error, hideMissingSignIn, onRefre
   if (!health) return null
 
   const missing = problems(health)
-  const notice = signInNotice(health)
+  const notice = spotify ? signInNotice(health) : null
   const showNotice = notice !== null && !(hideMissingSignIn && health.spotify_auth === 'missing')
   return (
     <div className="space-y-2">

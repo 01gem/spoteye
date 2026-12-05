@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 import shutil
 from collections.abc import AsyncIterator
+from importlib.util import find_spec
 from pathlib import Path
 from contextlib import asynccontextmanager
 from typing import Any
@@ -113,6 +114,7 @@ def health() -> Health:
         frozen=IS_FROZEN,
         ffmpeg=shutil.which("ffmpeg") is not None,
         deno=shutil.which("deno") is not None,
+        challenge_solver=ytdlp_bin.mode() == "binary" or find_spec("yt_dlp_ejs") is not None,
         spotify_auth=auth.token_status(settings),
         spotify_auth_expires=sign_in_expires_at(),
         output_dir=str(settings.output_dir),

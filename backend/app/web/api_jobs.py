@@ -14,6 +14,7 @@ from app.models import Job
 from app.services.job_runner import create_job
 from app.services.job_setup import LoadedTracks, job_name, job_target, load_tracks, previous_folder
 from app.services.job_state import delete_job, job_records
+from app.services.link_parser import link_source
 from app.services.spotify_client import PlaylistNotAccessible, SpotifyConfigError
 from app.web import auth
 from app.web.job_queue import JobQueue
@@ -23,6 +24,10 @@ from app.web.schemas import ResolveIn, ResumeIn, StopOut, job_detail, job_summar
 router = APIRouter(prefix="/api")
 BUSY_STATUSES: frozenset[str] = frozenset({"queued", "running"})
 RECENT_JOBS: int = 50
+NO_SPOTIFY_PREMIUM_MSG: str = (
+    "Spotify links need Spotify Premium (Spotify only gives developer apps to Premium accounts). "
+    "Paste a YouTube link, or change your answers in Settings if you do have Premium."
+)
 
 
 def job_queue(request: Request) -> JobQueue:
@@ -50,6 +55,10 @@ def load_detail(job_id: int) -> JobDetail:
 
 def _fetch(url: str) -> tuple[LoadedTracks, Settings]:
     settings = load_settings()
+    if link_source(url) == "youtube":  # no Spotify sign-in needed
+        return load_tracks(url, None), settings
+    if settings.spotify_premium is False:
+        raise HTTPException(status_code=403, detail=NO_SPOTIFY_PREMIUM_MSG)
     client = auth.require_spotify_client(settings)  # 401 before any browser could open
     return load_tracks(url, None, client), settings
 
@@ -82,7 +91,8 @@ async def resolve(body: ResolveIn) -> Resolved:
     ]  # fmt: skip
     name = job_name(loaded.playlist_name, loaded.tracks, loaded.spotify_id)
     target = await run_in_threadpool(_target, settings, loaded)  # same folder create() uses
-    return Resolved(kind=loaded.kind, name=name, target_dir=str(target), tracks=tracks)
+    return Resolved(kind=loaded.kind, source=loaded.source, name=name, target_dir=str(target),
+                    tracks=tracks)  # fmt: skip
 
 
 @router.post("/jobs", status_code=201, response_model=JobCreated)
@@ -122,7 +132,8 @@ def resume(job_id: int, request: Request, body: ResumeIn | None = None) -> JobCr
         job = get_job_or_404(session, job_id)
     if is_busy(request, job):
         raise HTTPException(status_code=409, detail=f"Job {job_id} is already {job.status}.")
-    auth.require_spotify_auth(load_settings())
+    if link_source(job.url) == "spotify":
+        auth.require_spotify_auth(load_settings())
     job_queue(request).submit_resume(job_id, (body or ResumeIn()).accept_review)
     return JobCreated(job_id=job_id)
 

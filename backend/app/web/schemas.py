@@ -10,6 +10,7 @@ from pydantic import BaseModel, PlainSerializer
 
 from app.models import Job, TrackRecord
 from app.services.job_state import KEPT_STATUSES
+from app.services.link_parser import Source, link_source
 from app.services.presets import Preset
 from app.services.spotify_auth import TokenStatus
 
@@ -40,6 +41,7 @@ class ResolvedTrack(BaseModel):
 
 class Resolved(BaseModel):
     kind: str
+    source: Source
     name: str
     target_dir: str
     tracks: list[ResolvedTrack]
@@ -64,6 +66,7 @@ class JobSummary(BaseModel):
     id: int
     name: str
     kind: str
+    source: Source
     preset: str
     status: str
     created_at: UtcDatetime
@@ -110,6 +113,7 @@ class Health(BaseModel):
     frozen: bool
     ffmpeg: bool
     deno: bool
+    challenge_solver: bool  # yt-dlp-ejs (from source); the packaged yt-dlp.exe has it built in
     spotify_auth: TokenStatus
     spotify_auth_expires: UtcDatetime | None  # about 6 months after the last sign-in
     output_dir: str
@@ -125,8 +129,8 @@ def record_out(record: TrackRecord) -> RecordOut:
 def job_summary(job: Job, records: Sequence[TrackRecord]) -> JobSummary:
     assert job.id is not None
     done = sum(r.status in KEPT_STATUSES for r in records)
-    return JobSummary(id=job.id, name=job.name, kind=job.kind, preset=job.preset,
-                      status=job.status, created_at=job.created_at, done=done,
+    return JobSummary(id=job.id, name=job.name, kind=job.kind, source=link_source(job.url),
+                      preset=job.preset, status=job.status, created_at=job.created_at, done=done,
                       total=len(records))  # fmt: skip
 
 

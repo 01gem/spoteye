@@ -61,7 +61,7 @@ def print_job_summary(job: Job, records: Sequence[TrackRecord]) -> None:
 
 @app.command()
 def download(
-    url: str = typer.Argument(..., help="Spotify track or playlist URL/URI."),
+    url: str = typer.Argument(..., help="Spotify track/playlist, or YouTube playlist/video URL."),
     preset: Preset = typer.Option(Preset.BEST, "--preset", help="Output format preset."),
     out: Path | None = typer.Option(None, "--out", help="Output folder (default: OUTPUT_DIR)."),
     accept_review: bool = typer.Option(
@@ -73,7 +73,7 @@ def download(
     ),
     rematch: bool = typer.Option(False, "--rematch", help="Ignore the match cache."),
 ) -> None:
-    """Download, transcode and tag Spotify tracks via YouTube Music."""
+    """Download, transcode and tag Spotify tracks (via YouTube Music) or a YouTube playlist."""
     try:
         ensure_ffmpeg()
         settings = load_settings()

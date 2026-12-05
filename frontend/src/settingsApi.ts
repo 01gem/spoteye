@@ -7,6 +7,11 @@ export interface Settings {
   cookies_file: string | null
   max_workers: number
   match_retry_days: number
+  /** COOKIES_FILE comes from a YouTube Premium / YouTube Music Premium account (AAC 256k). */
+  youtube_premium: boolean
+  /** Startup pop-up answers; null = not answered yet (the pop-up shows). */
+  spotify_premium: boolean | null
+  youtube_premium_account: boolean | null
   /** Where .env, the sign-in, the database and logs live. */
   app_home: string
   frozen: boolean
@@ -15,7 +20,7 @@ export interface Settings {
 /** PUT /api/settings takes the whole editable form. */
 export type SettingsForm = Pick<
   Settings,
-  'spotify_client_id' | 'output_dir' | 'cookies_file' | 'max_workers' | 'match_retry_days'
+  'spotify_client_id' | 'output_dir' | 'cookies_file' | 'max_workers' | 'match_retry_days' | 'youtube_premium'
 >
 
 export type FieldErrors = Partial<Record<keyof SettingsForm, string>>
@@ -26,9 +31,10 @@ export const toForm = (s: Settings): SettingsForm => ({
   cookies_file: s.cookies_file,
   max_workers: s.max_workers,
   match_retry_days: s.match_retry_days,
+  youtube_premium: s.youtube_premium,
 })
 
-/** The form as typed (numbers stay text until saved). */
+/** The form as typed (numbers stay text until saved; youtube_premium is 'true' / 'false'). */
 export type Draft = Record<keyof SettingsForm, string>
 
 export const toDraft = (s: Settings): Draft => ({
@@ -37,6 +43,7 @@ export const toDraft = (s: Settings): Draft => ({
   cookies_file: s.cookies_file ?? '',
   max_workers: String(s.max_workers),
   match_retry_days: String(s.match_retry_days),
+  youtube_premium: String(s.youtube_premium),
 })
 
 /** Empty number fields become 0 so the server answers with its range message. */
@@ -46,6 +53,7 @@ export const fromDraft = (d: Draft): SettingsForm => ({
   cookies_file: d.cookies_file.trim() === '' ? null : d.cookies_file.trim(),
   max_workers: Number(d.max_workers) || 0,
   match_retry_days: Number(d.match_retry_days) || 0,
+  youtube_premium: d.youtube_premium === 'true',
 })
 
 /** A failed save; fieldErrors maps each rejected field to its (already friendly) message. */
@@ -59,7 +67,7 @@ export class SettingsError extends Error {
   }
 }
 
-const FIELDS: readonly string[] = ['spotify_client_id', 'output_dir', 'cookies_file', 'max_workers', 'match_retry_days']
+const FIELDS: readonly string[] = ['spotify_client_id', 'output_dir', 'cookies_file', 'max_workers', 'match_retry_days', 'youtube_premium']
 
 function isField(name: unknown): name is keyof SettingsForm {
   return typeof name === 'string' && FIELDS.includes(name)
@@ -99,3 +107,41 @@ export async function saveSettings(form: SettingsForm): Promise<Settings> {
 
 export const updateYtDlp = (): Promise<{ output: string }> =>
   request<{ output: string }>('/api/tools/update-ytdlp', { method: 'POST' })
+
+/** POST /api/tools/check-premium: does YouTube offer AAC 256k (format 141) with the saved cookies? */
+export interface PremiumCheck {
+  available: boolean
+  message: string
+  video_id: string
+  audio_formats: string[]
+  /** 141 unknown: yt-dlp skipped YouTube Music's web player (needs a PO token); not a cookies problem. */
+  po_token_skipped: boolean
+}
+
+export const checkPremium = (): Promise<PremiumCheck> =>
+  request<PremiumCheck>('/api/tools/check-premium', { method: 'POST' })
+
+/** The startup pop-up's answers, which pick the page the app shows. */
+export interface Profile {
+  spotify_premium: boolean
+  youtube_premium_account: boolean
+}
+
+export const saveProfile = (profile: Profile): Promise<Settings> =>
+  request<Settings>('/api/profile', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(profile),
+  })
+
+/** Short name of the page for a profile, shown in the header. */
+export function profileName(p: Profile): string {
+  const yt = p.youtube_premium_account ? 'YouTube Premium' : 'YouTube free'
+  return p.spotify_premium ? `Spotify + ${yt}` : `${yt} only`
+}
+
+/** Both questions answered, or null while the pop-up still has to ask. */
+export function answeredProfile(s: Settings): Profile | null {
+  if (s.spotify_premium === null || s.youtube_premium_account === null) return null
+  return { spotify_premium: s.spotify_premium, youtube_premium_account: s.youtube_premium_account }
+}

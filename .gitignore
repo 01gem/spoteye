@@ -61,3 +61,6 @@ desktop.ini
 
 # ---- Release builds ----
 release/
+
+# Local coding-agent settings
+.claude/

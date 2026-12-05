@@ -20,7 +20,9 @@ from app.services.attach import ALLOWED_EXTS, attach_file
 from app.services.job_runner import TrackFetcher
 from app.services.job_state import job_records
 from app.services.pipeline import TMP_DIR_NAME, cleanup_tmp
+from app.services.link_parser import link_source
 from app.services.spotify_client import SpotifyConfigError
+from app.services.youtube_client import YouTubeClient, YouTubeError
 from app.web import auth
 from app.web.api_jobs import get_job_or_404, is_busy, load_detail
 from app.web.events import EventBus, job_event, record_event
@@ -115,10 +117,16 @@ async def attach(job_id: int, record_id: int, request: Request, file: UploadFile
     if ext not in ALLOWED_EXTS:
         raise HTTPException(status_code=400, detail=f"Unsupported file type {ext or '(none)'}; "
                                                     f"use one of {sorted(ALLOWED_EXTS)}")  # fmt: skip
+    client: TrackFetcher
     try:
-        client = await run_in_threadpool(auth.require_spotify_client, load_settings())
+        if link_source(job.url) == "youtube":
+            client = await run_in_threadpool(YouTubeClient.for_job, job.url)
+        else:
+            client = await run_in_threadpool(auth.require_spotify_client, load_settings())
     except SpotifyConfigError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
+    except YouTubeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
     out_dir = Path(job.out_dir)
     upload_dir = out_dir / TMP_DIR_NAME / "uploads"
     tmp_path = upload_dir / f"{uuid4().hex}{ext}"

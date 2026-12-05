@@ -6,7 +6,7 @@ import re
 import uuid
 from pathlib import Path
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, ValidationInfo, field_validator
 from pydantic_core import PydanticCustomError
 
 from app import config
@@ -28,6 +28,9 @@ class SettingsOut(BaseModel):
     cookies_file: str | None
     max_workers: int
     match_retry_days: int
+    youtube_premium: bool
+    spotify_premium: bool | None  # startup answers; None = not answered (shows the pop-up)
+    youtube_premium_account: bool | None
     app_home: str
     frozen: bool
 
@@ -62,6 +65,7 @@ class SettingsIn(BaseModel):
     cookies_file: str | None = None
     max_workers: int
     match_retry_days: int
+    youtube_premium: bool = False
 
     @field_validator("spotify_client_id", "output_dir", "cookies_file", mode="before")
     @classmethod
@@ -100,6 +104,14 @@ class SettingsIn(BaseModel):
     def _retry_days(cls, value: int) -> int:
         return _in_range("Retry days", value, RETRY_DAYS_RANGE)
 
+    @field_validator("youtube_premium")
+    @classmethod
+    def _premium(cls, value: bool, info: ValidationInfo) -> bool:
+        """Premium streams come only with that account's cookies (cookies_file is checked first)."""
+        if value and not info.data.get("cookies_file"):
+            raise invalid("Set a cookies file from your Premium account first.")
+        return value
+
     def env_values(self) -> dict[str, str]:
         """The .env lines to write. A Client ID equal to the bundled default stays unset."""
         client_id = "" if self.spotify_client_id == config.bundled_client_id() else self.spotify_client_id
@@ -109,7 +121,23 @@ class SettingsIn(BaseModel):
             "COOKIES_FILE": self.cookies_file or "",
             "MAX_WORKERS": str(self.max_workers),
             "MATCH_RETRY_DAYS": str(self.match_retry_days),
+            "YOUTUBE_PREMIUM": "true" if self.youtube_premium else "false",
         }
+
+
+class ProfileIn(BaseModel):
+    """The startup pop-up's two answers."""
+
+    spotify_premium: bool
+    youtube_premium_account: bool
+
+    def env_values(self) -> dict[str, str]:
+        """No YouTube Premium also turns the Premium streams option off."""
+        values = {"SPOTIFY_PREMIUM": "yes" if self.spotify_premium else "no",
+                  "YOUTUBE_PREMIUM_ACCOUNT": "yes" if self.youtube_premium_account else "no"}  # fmt: skip
+        if not self.youtube_premium_account:
+            values["YOUTUBE_PREMIUM"] = "false"
+        return values
 
 
 def settings_out(settings: Settings) -> SettingsOut:
@@ -119,6 +147,9 @@ def settings_out(settings: Settings) -> SettingsOut:
         cookies_file=str(settings.cookies_file) if settings.cookies_file else None,
         max_workers=settings.max_workers,
         match_retry_days=settings.match_retry_days,
+        youtube_premium=settings.youtube_premium,
+        spotify_premium=settings.spotify_premium,
+        youtube_premium_account=settings.youtube_premium_account,
         app_home=str(config.APP_HOME),
         frozen=config.IS_FROZEN,
     )

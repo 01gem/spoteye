@@ -7,6 +7,8 @@ from pathlib import Path
 
 from app.models import Job, TrackRecord
 from app.services.filenames import safe_filename
+from app.services.link_parser import Source, link_source
+from app.services.youtube_client import YOUTUBE_WATCH_URL
 
 MISSING_FILE_NAME: str = "_missing.txt"
 MISSING_STATUSES: frozenset[str] = frozenset({"not_found", "review_skipped", "failed"})
@@ -17,11 +19,18 @@ def _ordered(records: Sequence[TrackRecord]) -> list[TrackRecord]:
     return sorted(records, key=lambda r: r.position)
 
 
-def missing_lines(records: Sequence[TrackRecord]) -> list[str]:
+def track_url(source: Source, track_id: str) -> str:
+    """Spotify track page, or the YouTube video (unavailable playlist entries have no video)."""
+    if source == "spotify":
+        return SPOTIFY_TRACK_URL.format(spotify_id=track_id)
+    return "-" if track_id.startswith("unavailable-") else YOUTUBE_WATCH_URL.format(video_id=track_id)
+
+
+def missing_lines(records: Sequence[TrackRecord], source: Source = "spotify") -> list[str]:
     """One line per record that still needs attention, in playlist order."""
     return [
         f"{r.position:02d} - {r.artists} - {r.title} | ISRC: {r.isrc or '-'} | "
-        f"{SPOTIFY_TRACK_URL.format(spotify_id=r.spotify_id)} | {r.status}"
+        f"{track_url(source, r.spotify_id)} | {r.status}"
         for r in _ordered(records)
         if r.status in MISSING_STATUSES
     ]
@@ -30,7 +39,7 @@ def missing_lines(records: Sequence[TrackRecord]) -> list[str]:
 def write_missing_report(job: Job, records: Sequence[TrackRecord], folder: Path) -> Path | None:
     """Write folder/_missing.txt, or delete it when nothing is missing."""
     path = folder / MISSING_FILE_NAME
-    lines = missing_lines(records)
+    lines = missing_lines(records, link_source(job.url))
     if not lines:
         path.unlink(missing_ok=True)
         return None

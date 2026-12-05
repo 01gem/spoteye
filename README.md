@@ -1,11 +1,17 @@
 # Spoteye
 
-Paste a Spotify track or playlist link and get properly tagged audio files on your disk.
+Paste a Spotify track or playlist link, or a YouTube / YouTube Music playlist or video link, and
+get properly tagged audio files on your disk.
 
 Spoteye reads the track list and metadata from the Spotify Web API, finds each song on
 **YouTube Music** (ISRC first, then a fuzzy title/artist/duration match), downloads the audio with
 yt-dlp, and tags it with the Spotify metadata and cover art. Playlists get their own folder with
 numbered files, an `.m3u8` playlist and a `_missing.txt` for anything that couldn't be found.
+
+YouTube links skip Spotify entirely: the track list comes from YouTube Music (no sign-in, no API
+key, no subscription), each video is downloaded as it is (no matching), and songs are tagged with
+YouTube Music's title, artists, album and cover. Endless Mix/radio playlists, Liked videos and
+Watch later can't be used; copy the songs to a public or unlisted playlist instead.
 
 It runs locally on Windows: a FastAPI backend with a React UI on `http://127.0.0.1:8000`, plus a
 CLI. Personal use only; see the [legal note](#legal-note).
@@ -28,10 +34,22 @@ offered: it would only be a bigger copy of the same lossy audio.
 
 | Preset | What you get |
 |---|---|
-| `best` (default) | The original stream, no re-encode: Opus ~130-160 kbps, or AAC 256 kbps with YouTube Music Premium cookies |
-| `aac256` | AAC 256 kbps `.m4a`; marked **upscaled** when re-encoded from a weaker source |
+| `best` (default) | The original stream, no re-encode: Opus ~130-160 kbps, or AAC 256 kbps with the Premium option |
+| `aac256` | AAC 256 kbps `.m4a`: true 256k with the Premium option, otherwise re-encoded from the best free stream and marked **upscaled** |
 | `mp3-320` | MP3 for devices that need it; always **upscaled**, not better than `best` |
 | `mp3-v0` | MP3 VBR V0, smaller than 320 with the same audible quality |
+
+On first launch Spoteye asks whether you have **Spotify Premium** and **YouTube Premium**, and
+shows a page that fits: no Spotify Premium means a YouTube-only page; YouTube Premium adds a
+step-by-step cookies setup ([SETUP.md](SETUP.md#youtube-music-premium-setup-true-aac-256k)).
+
+**YouTube Premium option** (set up from that card, Settings, or `YOUTUBE_PREMIUM=true`): YouTube serves AAC 256 kbps
+(format 141) only to a **YouTube Premium** or **YouTube Music Premium** account, whose cookies file
+you set under Settings. With the option on, `best` and `aac256` ask for it first. A track that
+doesn't get it (cookies not Premium or expired, or an ordinary video that has no 141) falls back to
+the free stream, shows "Premium stream not received" in its source, and an `aac256` file is marked
+upscaled. **Check Premium** in Settings asks YouTube, without downloading, whether your cookies get
+format 141.
 
 ## CLI reference
 

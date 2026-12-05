@@ -18,6 +18,7 @@ from app.models import Job, TrackRecord
 from app.services.job_state import JobStopped, StopFn, StopRequested, finish_job, job_records
 from app.services.job_state import save_result, stop_job, until_stopped
 from app.services.job_state import create_job as create_job  # re-exported for callers
+from app.services.link_parser import link_source
 from app.services.matcher import Matcher
 from app.services.pipeline import TrackResult, WorkItem, Worker, cleanup_tmp, download_all
 from app.services.pipeline import download_track, existing_output, match_all
@@ -82,13 +83,26 @@ def run_job(
             else:
                 to_match.append((record, track))
 
+        items: list[WorkItem] = []
+        by_key: dict[int, TrackRecord] = {}
+        if link_source(job.url) == "youtube":
+            # The video is the source: no search, no match cache.
+            for record, track in to_match:
+                assert record.id is not None
+                if not track.available:
+                    save(record, TrackResult(track, "not_found"))
+                    continue
+                record.video_id, record.score = track.spotify_id, 1.0
+                by_key[record.id] = record
+                index = record.position if numbered else None
+                items.append(WorkItem(record.id, track, track.spotify_id, index))
+            to_match = []
+
         pending = _announced(until_stopped(to_match, should_stop), on_progress)
         matches = match_all(progress(pending, "Matching...", len(to_match)), matcher, session,
                             rematch, timedelta(days=settings.match_retry_days))  # fmt: skip
         if should_stop is not None and should_stop():
             raise StopRequested
-        items: list[WorkItem] = []
-        by_key: dict[int, TrackRecord] = {}
         for record, track in to_match:
             cached = matches[track.spotify_id]
             record.video_id, record.score = cached.video_id, cached.score

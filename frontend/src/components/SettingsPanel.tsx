@@ -5,6 +5,7 @@ import { SettingsError, fromDraft, saveSettings, toDraft } from '../settingsApi'
 import type { FieldErrors, Settings, SettingsForm } from '../settingsApi'
 import type { Health } from '../types'
 import CopyButton from './CopyButton'
+import PremiumSection from './PremiumSection'
 import SettingsFields from './SettingsFields'
 import SignInButton from './SignInButton'
 import YtDlpSection from './YtDlpSection'
@@ -14,13 +15,27 @@ const SAVED_MS = 2000
 interface Props {
   settings: Settings
   health: Health
+  /** Spotify Premium page: show the Client ID field and Spotify sign-in. */
+  spotify: boolean
+  /** YouTube Premium subscriber: show the Premium option and its check. */
+  youtubePremium: boolean
   onClose: () => void
   /** Re-read settings + health (after a save, sign-in or yt-dlp update). */
   onRefresh: () => void
+  /** Reopen the startup questions. */
+  onChangeProfile: () => void
 }
 
 /** Right-side slide-over; render it only while open (the draft starts from `settings`). */
-export default function SettingsPanel({ settings, health, onClose, onRefresh }: Props) {
+export default function SettingsPanel({
+  settings,
+  health,
+  spotify,
+  youtubePremium,
+  onClose,
+  onRefresh,
+  onChangeProfile,
+}: Props) {
   const id = useId()
   const firstField = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState(() => toDraft(settings))
@@ -74,7 +89,13 @@ export default function SettingsPanel({ settings, health, onClose, onRefresh }: 
           Settings
         </h2>
         <form onSubmit={(e) => void onSubmit(e)} className="space-y-4">
-          <SettingsFields draft={draft} errors={errors} onChange={onChange} firstRef={firstField} />
+          <SettingsFields
+            draft={draft}
+            errors={errors}
+            hidden={[...(spotify ? [] : ['spotify_client_id' as const]), ...(youtubePremium ? [] : ['youtube_premium' as const])]}
+            onChange={onChange}
+            firstRef={firstField}
+          />
           {error && (
             <p role="alert" className="text-sm text-red-400">
               {error}
@@ -110,9 +131,26 @@ export default function SettingsPanel({ settings, health, onClose, onRefresh }: 
           </p>
         </section>
         <section className="space-y-2">
-          <h3 className="text-sm font-semibold text-zinc-200">Spotify</h3>
-          <SignInButton onFinished={onRefresh} label="Sign in again" />
+          <h3 className="text-sm font-semibold text-zinc-200">Your accounts</h3>
+          <p className="text-xs text-zinc-400">
+            {spotify ? 'Spotify Premium' : 'No Spotify Premium'} ·{' '}
+            {youtubePremium ? 'YouTube Premium' : 'No YouTube Premium'}
+          </p>
+          <button
+            type="button"
+            onClick={onChangeProfile}
+            className="rounded-md border border-zinc-700 px-3 py-1.5 text-sm text-zinc-200 hover:bg-zinc-800"
+          >
+            Change my answers
+          </button>
         </section>
+        {spotify && (
+          <section className="space-y-2">
+            <h3 className="text-sm font-semibold text-zinc-200">Spotify</h3>
+            <SignInButton onFinished={onRefresh} label="Sign in again" />
+          </section>
+        )}
+        {youtubePremium && <PremiumSection cookiesSaved={settings.cookies_file !== null} />}
         <YtDlpSection health={health} onUpdated={onRefresh} />
       </aside>
     </div>

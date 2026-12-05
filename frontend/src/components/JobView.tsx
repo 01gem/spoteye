@@ -65,6 +65,9 @@ export default function JobView({ jobId, onStatusChange }: Props) {
           <h2 className="min-w-0 truncate text-lg font-semibold">{job.name}</h2>
           <StatusPill status={job.status} />
           <span className="text-xs text-zinc-500">preset {job.preset}</span>
+          {job.source === 'youtube' && (
+            <span className="rounded-full bg-red-500/15 px-2 py-0.5 text-xs text-red-300">YouTube</span>
+          )}
           <span
             role="status"
             aria-label={connected ? 'Live updates connected' : 'Live updates disconnected'}
@@ -131,6 +134,7 @@ export default function JobView({ jobId, onStatusChange }: Props) {
             <TrackRow
               key={r.id}
               jobId={jobId}
+              source={job.source}
               record={r}
               progress={progress[r.id]}
               attachDisabled={busy}

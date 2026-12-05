@@ -13,12 +13,14 @@ from app.config import load_settings
 from app.db import get_session
 from app.models import Job, to_local
 from app.services.job_runner import resume_job
+from app.services.job_setup import track_fetcher
 from app.services.job_state import KEPT_STATUSES, JobStopped, job_records
 from app.services.job_state import delete_job, newer_job_for_folder, stop_job
 from app.services.hints import CLI
 from app.services.matcher import Matcher
+from app.services.link_parser import link_source
 from app.services.reports import missing_lines
-from app.services.spotify_client import SpotifyClient, SpotifyConfigError
+from app.services.spotify_client import SpotifyConfigError
 from app.services.spotify_errors import SPOTIFY_ERRORS, spotify_error_message
 from app.services.transcoder import ensure_ffmpeg
 
@@ -83,14 +85,14 @@ def resume(
     rematch: bool = typer.Option(False, "--rematch", help="Ignore the match cache."),
 ) -> None:
     """Retry a job's pending and failed tracks with its original preset and folder."""
-    try:
-        ensure_ffmpeg()
-        settings = load_settings()
-        client = SpotifyClient(settings)
-    except (RuntimeError, SpotifyConfigError) as exc:
-        raise fail(str(exc)) from exc
     with get_session() as session:
         found = _get_job(session, job_id)
+        try:
+            ensure_ffmpeg()
+            settings = load_settings()
+            client = track_fetcher(found.url, settings)
+        except (RuntimeError, ValueError, SpotifyConfigError) as exc:
+            raise fail(str(exc)) from exc
         try:
             records = resume_job(
                 session, found, client, Matcher(), settings, accept_review=accept_review,
@@ -123,8 +125,8 @@ def stop(job_id: int = typer.Argument(..., help="Job id (see `jobs`).")) -> None
 def missing(job_id: int = typer.Argument(..., help="Job id (see `jobs`).")) -> None:
     """Print the tracks of a job that were not downloaded (same as _missing.txt)."""
     with get_session() as session:
-        _get_job(session, job_id)
-        lines = missing_lines(job_records(session, job_id))
+        found = _get_job(session, job_id)
+        lines = missing_lines(job_records(session, job_id), link_source(found.url))
     if not lines:
         console.print("[green]Nothing missing.[/green]")
     for line in lines:

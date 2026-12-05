@@ -23,8 +23,8 @@ from app.services.downloader import download_audio, fetch_cover
 from app.services.errors import friendly_error
 from app.services.filenames import build_filename, existing_output
 from app.services.match_cache import match_all
-from app.services.presets import PRESET_SPECS, Preset, describe_output, describe_source
-from app.services.presets import plan_output
+from app.services.presets import NO_PREMIUM_NOTE, Preset, describe_output, describe_source
+from app.services.presets import format_selector, plan_output, premium_missed
 from app.services.progress import ProgressFn
 from app.services.spotify_client import TrackMeta
 from app.services.tagger import tag_file
@@ -69,9 +69,12 @@ def download_track(item: WorkItem, preset: Preset, out_dir: Path, settings: Sett
         tmp_root.mkdir(parents=True, exist_ok=True)
         tmp_dir = Path(tempfile.mkdtemp(dir=tmp_root))
         cookies = str(settings.cookies_file) if settings.cookies_file else None
-        selector = PRESET_SPECS[preset].format_selector
-        audio = download_audio(item.video_id, tmp_dir, selector, cookies)
+        premium = settings.youtube_premium
+        audio = download_audio(item.video_id, tmp_dir, format_selector(preset, premium), cookies)
         plan = plan_output(preset, audio.acodec, audio.abr)
+        source = describe_source(audio.acodec, audio.abr)
+        if premium_missed(preset, premium, audio.acodec, audio.abr):
+            source = f"{source} ({NO_PREMIUM_NOTE})"
         name = build_filename(track, plan.ext, item.index, out_dir)
         # Convert + tag here (short name: the temp path is longer than the final one), so the
         # final name appears only complete.
@@ -84,8 +87,8 @@ def download_track(item: WorkItem, preset: Preset, out_dir: Path, settings: Sett
         final = out_dir / name
         os.replace(staged, final)  # same drive (tmp is inside out_dir) -> atomic
         return TrackResult(
-            track, "done", path=final, source=describe_source(audio.acodec, audio.abr),
-            output=describe_output(plan), upscaled=plan.upscaled,
+            track, "done", path=final, source=source, output=describe_output(plan),
+            upscaled=plan.upscaled,
         )  # fmt: skip
     except Exception as exc:
         log.exception("Download failed: %s - %s", track.spotify_id, track.title)

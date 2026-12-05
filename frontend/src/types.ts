@@ -31,6 +31,8 @@ export interface Health {
   yt_dlp_mode: 'binary' | 'library'
   ffmpeg: boolean
   deno: boolean
+  /** yt-dlp-ejs is installed (always true for the packaged yt-dlp.exe). */
+  challenge_solver: boolean
   spotify_auth: SpotifyAuth
   /** ISO UTC, about 6 months after the last `python cli.py login`; null if unknown. */
   spotify_auth_expires: string | null
@@ -62,8 +64,12 @@ export interface ResolvedTrack {
   cover_url: string | null
 }
 
+/** Where a job's track list comes from; YouTube tracks are downloaded as they are (no matching). */
+export type LinkSource = 'spotify' | 'youtube'
+
 export interface Resolved {
   kind: 'track' | 'playlist'
+  source: LinkSource
   name: string
   /** Folder the job will save into (same rule as job creation). */
   target_dir: string
@@ -89,6 +95,7 @@ export interface JobSummary {
   id: number
   name: string
   kind: string
+  source: LinkSource
   preset: string
   status: JobStatus
   /** ISO 8601 UTC, ends in "Z". */

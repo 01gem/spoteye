@@ -78,13 +78,73 @@ Spotify signs you out **6 months** after you sign in. Spoteye warns you 2 weeks 
 | Preset | Result |
 | --- | --- |
 | `best` (recommended) | The original YouTube Music stream, no re-encoding (Opus ~130-160 kbps, `.opus`) |
-| `aac256` | `.m4a` AAC 256 kbps |
+| `aac256` | `.m4a` AAC 256 kbps (true 256k only with the YouTube Premium option, see below) |
 | `mp3-320` | `.mp3` for old players/cars; not better quality than `best` |
 | `mp3-v0` | `.mp3`, smaller than 320 with the same audible quality |
 
 **Playlists:** Spotify only lets apps read playlists you **own or collaborate on**. For anyone else's
 playlist, in Spotify use **Add to other playlist -> New playlist**, then paste the link of your copy.
 This also applies to Spotify-made playlists (Discover Weekly, Daily Mix, "This Is ...").
+
+**YouTube playlists:** paste a `youtube.com/playlist?list=…` or `music.youtube.com/playlist?list=…`
+link (or a single video link). No Spotify sign-in is needed. Public and unlisted playlists work;
+private ones don't. Deleted or private videos in the playlist are listed in `_missing.txt`.
+
+**First launch questions:** Spoteye opens with two yes/no questions, *Do you have Spotify Premium?*
+and *Do you have YouTube Premium or YouTube Music Premium?* Your answers pick the page you get:
+
+| Spotify Premium | YouTube Premium | Page |
+| --- | --- | --- |
+| Yes | Yes | Spotify setup + YouTube Premium setup; Spotify and YouTube links |
+| Yes | No | Spotify setup; AAC 256k is re-encoded and marked upscaled |
+| No | Yes | YouTube links only + YouTube Premium setup |
+| No | No | YouTube links only, nothing to set up |
+
+Change them any time with **Change** next to the page name, or **Settings -> Change my answers**.
+They are saved in `.env` as `SPOTIFY_PREMIUM` and `YOUTUBE_PREMIUM_ACCOUNT`.
+
+### YouTube Music Premium setup (true AAC 256k)
+
+YouTube serves AAC 256 kbps (format 141) only to **YouTube Premium** or **YouTube Music Premium**
+accounts (family and student plans count). Spoteye uses your account through a `cookies.txt` file
+exported from your browser. If you answered *Yes* to YouTube Premium, the app shows these steps in a
+card with a **Save and check** button:
+
+1. **Check your subscription.** Signed in to Google, open <https://www.youtube.com/paid_memberships>.
+   It should list YouTube Premium or YouTube Music Premium.
+2. **Install a cookies.txt exporter** that saves the Netscape format:
+   - Chrome / Edge: *Get cookies.txt LOCALLY*, then *Extensions -> Details -> Allow in Incognito*
+     (Edge: *Allow in InPrivate*).
+   - Firefox: *cookies.txt*, then *Add-ons -> cookies.txt -> Run in Private Windows: Allow*.
+3. **Sign in in a private window.** Chrome/Edge `Ctrl+Shift+N`, Firefox `Ctrl+Shift+P`. Go to
+   **music.youtube.com** and sign in with the Premium account only. The logo at the top left must
+   say **Premium**; if not, switch to the right account (not a brand channel).
+4. **Export the cookies** from the music.youtube.com tab with the extension. You get
+   `music.youtube.com_cookies.txt` or `cookies.txt` in Downloads.
+5. **Close the private window right away.** Don't sign out (that cancels the cookies) and don't keep
+   YouTube open in it: YouTube renews the cookies of open tabs and the exported copy would stop
+   working. See [yt-dlp's guide](https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies).
+6. **Move the file somewhere permanent**, for example `D:\Music\Spoteye\youtube-cookies.txt`, and
+   keep it private: anyone with it can use your Google account. Never share or upload it.
+7. **Paste its path** (File Explorer: `Shift`+right-click -> *Copy as path*; the quotes are removed)
+   and click **Save and check**. Spoteye asks YouTube whether format 141 is offered with these
+   cookies, without downloading anything, and turns the Premium option on only if it is.
+
+**If the check says YouTube offered no audio, only preview images** (or downloads fail with
+*Requested format is not available* once a cookies file is set): with account cookies yt-dlp uses
+YouTube's web clients, which need a JavaScript challenge solved by Deno plus yt-dlp's solver
+scripts. From source, install them into the backend venv and restart the server:
+`pip install -U yt-dlp-ejs`. The Windows release has them built into `yt-dlp.exe`; use
+**Update yt-dlp** in Settings there.
+
+**If the check says AAC 256k isn't offered:** the cookies aren't from the Premium account, more than
+one account was signed in, the private window stayed open, or the session was signed out (or your
+Google password changed). Export again from step 3. In the Windows release, also update yt-dlp under
+Settings. Downloads keep working meanwhile with the free stream (`aac256` marked *upscaled*).
+
+**Later:** if finished tracks show *Premium stream not received*, the cookies have expired; export
+them again (steps 3-7). Ordinary YouTube videos (not songs) never have format 141, even with
+Premium.
 
 **Missing tracks:** for tracks marked *not found* or *review*, use **Pick match** to choose the right
 YouTube Music song (or paste a YouTube link), or **Attach file** to add a file you got elsewhere.
@@ -157,6 +217,9 @@ npm --prefix ..\frontend ci
 | `SPOTIFY_REDIRECT_URI` | `http://127.0.0.1:8765/callback` | Must match the Spotify app |
 | `OUTPUT_DIR` | `D:\Music\Spoteye` | Where music is saved |
 | `COOKIES_FILE` | (none) | Path to a YouTube `cookies.txt` |
+| `YOUTUBE_PREMIUM` | `false` | `true` if the cookies come from a YouTube (Music) Premium account: asks for AAC 256k |
+| `SPOTIFY_PREMIUM` | (empty) | First-launch answer `yes` / `no`; `no` = YouTube links only. Empty asks again |
+| `YOUTUBE_PREMIUM_ACCOUNT` | (empty) | First-launch answer `yes` / `no`; `yes` shows the YouTube Premium setup. Empty asks again |
 | `DB_PATH` | `backend\spoteye.db` | Job history database |
 | `MAX_WORKERS` | `3` | Parallel downloads (1-8) |
 | `MATCH_RETRY_DAYS` | `14` | Retry "not found" matches after this many days |

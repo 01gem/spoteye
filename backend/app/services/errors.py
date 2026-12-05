@@ -12,6 +12,7 @@ BOT_CHECK = hint("bot_check")
 HTTP_403 = hint("http_403")
 UNAVAILABLE = "That YouTube Music upload is unavailable. Use Pick match to choose another."
 NEED_DENO = hint("need_deno")
+NEED_EJS = hint("need_ejs")  # JS challenge unsolved: YouTube lists only storyboard images
 NO_FFMPEG = hint("no_ffmpeg")
 NETWORK = "Network problem while downloading. Resume the job to retry."
 
@@ -35,6 +36,7 @@ RULES: list[Rule] = [
     (_any("sign in to confirm", "not a bot"), BOT_CHECK),
     (_any("http error 403"), HTTP_403),
     (_any("video unavailable", "private video"), UNAVAILABLE),
+    (_any("requested format is not available", "only images are available"), NEED_EJS),
     (_any("javascript runtime", "deno"), NEED_DENO),
     (_ffmpeg_missing, NO_FFMPEG),
     (_any("timed out", "connection"), NETWORK),

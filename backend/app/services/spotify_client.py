@@ -42,6 +42,7 @@ class TrackMeta:
     duration_ms: int = 0
     isrc: str | None = None
     cover_url: str | None = None
+    available: bool = True  # False: a deleted/private YouTube playlist entry (never downloaded)
 
 
 def _largest_image_url(images: list[dict[str, Any]] | None) -> str | None:

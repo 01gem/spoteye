@@ -38,6 +38,13 @@ HINTS: dict[str, tuple[str, str]] = {  # key: (from source, packaged)
         "yt-dlp needs Deno: winget install DenoLand.Deno, then restart the server.",
         f"yt-dlp needs Deno, which comes in Spoteye's bin folder: {REINSTALL}",
     ),
+    "need_ejs": (
+        "YouTube offered no audio, only preview images: yt-dlp couldn't solve YouTube's JavaScript "
+        "check (needed with account cookies). In backend's venv run: pip install -U yt-dlp-ejs  "
+        "then restart the server.",
+        "YouTube offered no audio, only preview images: yt-dlp couldn't solve YouTube's JavaScript "
+        "check. Update yt-dlp under Settings → Update yt-dlp, then try again.",
+    ),
     "no_ffmpeg": (
         "FFmpeg not found: winget install Gyan.FFmpeg",
         f"FFmpeg is missing from Spoteye's bin folder: {REINSTALL}",

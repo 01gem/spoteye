@@ -25,3 +25,33 @@ export function videoIdFromLink(text: string): string | null {
   }
   return id !== null && VIDEO_ID.test(id) ? id : null
 }
+
+/** Mirrors backend link_parser: YouTube links that can't become a job. */
+function playlistProblem(id: string): string | null {
+  if (['LL', 'WL', 'LM'].includes(id))
+    return 'Liked videos and Watch later are private. Copy the songs to a public or unlisted playlist.'
+  if (id.startsWith('RD') && !id.startsWith('RDCLAK'))
+    return "YouTube Mix and radio playlists never end. Save the songs to a playlist of your own."
+  return null
+}
+
+/**
+ * Check a pasted YouTube / YouTube Music link for the download form.
+ * Returns null if it isn't a YouTube link, '' if it is usable, or an error message.
+ */
+export function checkYouTubeLink(text: string): string | null {
+  let url: URL
+  try {
+    url = new URL(text.trim())
+  } catch {
+    return null
+  }
+  const host = url.hostname.toLowerCase().replace(/^www\./, '')
+  if (host !== 'youtu.be' && !YOUTUBE_HOSTS.has(host)) return null
+  const list = url.searchParams.get('list') ?? (/^\/browse\/VL(.+)$/.exec(url.pathname)?.[1] ?? null)
+  if (list) return playlistProblem(list) ?? ''
+  if (url.pathname === '/playlist') return 'This YouTube playlist link has no list= id.'
+  return videoIdFromLink(text) ? '' : 'Paste a YouTube playlist link (youtube.com/playlist?list=…) or a video link.'
+}
+
+export const youtubeWatchUrl = (videoId: string): string => `https://www.youtube.com/watch?v=${videoId}`

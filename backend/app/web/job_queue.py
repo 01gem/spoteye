@@ -13,8 +13,10 @@ from app.db import get_session
 from app.models import Job, now
 from app.services.job_runner import resume_job, run_job
 from app.services.job_state import JobStopped, job_records
+from app.services.link_parser import link_source
 from app.services.matcher import Matcher
 from app.services.spotify_client import SpotifyClient, TrackMeta
+from app.services.youtube_client import YouTubeClient
 from app.services.spotify_errors import log_failure
 from app.web import auth
 from app.web.events import EventBus, job_callbacks, job_event
@@ -134,10 +136,11 @@ class JobQueue:
                 run_job(session, job, pairs, Matcher(), settings, accept_review=accept_review,
                         **callbacks)  # fmt: skip
             else:
-                if (status := auth.token_status(settings)) != "ok":
+                spotify = link_source(job.url) == "spotify"
+                if spotify and (status := auth.token_status(settings)) != "ok":
                     log.warning("Job %s not resumed: %s", job_id, auth.sign_in_message(status))
                     self._set_status(job_id, "failed", finished=True)  # publishes a job event
                     return
-                client = SpotifyClient(settings)
+                client = SpotifyClient(settings) if spotify else YouTubeClient.for_job(job.url)
                 resume_job(session, job, client, Matcher(), settings, accept_review=accept_review,
                            **callbacks)  # fmt: skip

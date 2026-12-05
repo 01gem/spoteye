@@ -60,6 +60,10 @@ class Settings:
     db_path: Path = DEFAULT_DB_PATH
     max_workers: int = DEFAULT_MAX_WORKERS
     match_retry_days: int = DEFAULT_MATCH_RETRY_DAYS
+    youtube_premium: bool = False  # Premium streams are on (cookies checked against format 141)
+    # Startup questions (None = not answered yet, which shows the pop-up):
+    spotify_premium: bool | None = None  # Spotify links need a Premium developer app
+    youtube_premium_account: bool | None = None  # the user pays for YouTube (Music) Premium
 
 
 def bundled_client_id() -> str:
@@ -94,6 +98,20 @@ def _positive_int(value: str | None, default: int) -> int:
     return number if number > 0 else default
 
 
+def _flag(value: str | None) -> bool:
+    return (value or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _answer(value: str | None) -> bool | None:
+    """yes/no answer; empty or anything else means not answered."""
+    text = (value or "").strip().lower()
+    if text in ("1", "true", "yes", "on"):
+        return True
+    if text in ("0", "false", "no", "off"):
+        return False
+    return None
+
+
 def load_settings(env_path: Path | None = None) -> Settings:
     """Load settings from the .env file (if present) and the process environment.
 
@@ -110,4 +128,7 @@ def load_settings(env_path: Path | None = None) -> Settings:
         db_path=_db_path(os.getenv("DB_PATH")),
         max_workers=_positive_int(os.getenv("MAX_WORKERS"), DEFAULT_MAX_WORKERS),
         match_retry_days=_positive_int(os.getenv("MATCH_RETRY_DAYS"), DEFAULT_MATCH_RETRY_DAYS),
+        youtube_premium=_flag(os.getenv("YOUTUBE_PREMIUM")),
+        spotify_premium=_answer(os.getenv("SPOTIFY_PREMIUM")),
+        youtube_premium_account=_answer(os.getenv("YOUTUBE_PREMIUM_ACCOUNT")),
     )
