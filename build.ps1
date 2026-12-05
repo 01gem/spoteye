@@ -168,23 +168,29 @@ if ($RefreshTools -or -not (Test-Path $Deno)) {
 }
 $Versions['deno'] = ((Invoke-Checked 'deno --version' { & $Deno --version }) | Select-Object -First 1).Trim()
 
-# FFmpeg: BtbN static LGPL build from a stable branch (never "gpl", never "shared")
-if ($RefreshTools -or -not (Test-Path $Ffmpeg)) {
-    $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/tags/latest' `
-                                 -Headers @{ 'User-Agent' = 'spoteye-build' }
+# FFmpeg: static LGPL build from a stable branch (never "gpl", never "shared"). The repo was
+# BtbN/FFmpeg-Builds until late 2026. GitHub silently redirects moved repos, so the name is checked:
+# another move stops the build until someone has looked at the new owner.
+$FfmpegRepo = 'FFmpeg-Builds/FFmpeg-Builds'
+if ($RefreshTools -or -not (Test-Path $Ffmpeg) -or -not $Versions['ffmpeg-sha256']) {
+    $api = "https://api.github.com/repos/$FfmpegRepo"
+    $repoName = (Invoke-RestMethod -Uri $api -Headers @{ 'User-Agent' = 'spoteye-build' }).full_name
+    if ($repoName -ne $FfmpegRepo) { Fail "the FFmpeg repo moved: expected $FfmpegRepo, GitHub answered '$repoName'" }
+    $release = Invoke-RestMethod -Uri "$api/releases/tags/latest" -Headers @{ 'User-Agent' = 'spoteye-build' }
     $candidates = foreach ($a in $release.assets) {
         if ($a.name -match '^ffmpeg-n(\d+)\.(\d+)-latest-win64-lgpl-\d+\.\d+\.zip$') {
             [pscustomobject]@{ Asset = $a; Major = [int]$Matches[1]; Minor = [int]$Matches[2] }
         }
     }
     $pick = $candidates | Sort-Object Major, Minor -Descending | Select-Object -First 1
-    if (-not $pick) { Fail 'no ffmpeg-n*-latest-win64-lgpl-*.zip asset found in BtbN/FFmpeg-Builds latest release' }
+    if (-not $pick) { Fail 'no ffmpeg-n*-latest-win64-lgpl-*.zip asset found in the latest FFmpeg-Builds release' }
     $name = $pick.Asset.name
     $sums = $release.assets | Where-Object { $_.name -eq 'checksums.sha256' } | Select-Object -First 1
-    if (-not $sums) { Fail 'checksums.sha256 not found in the BtbN release' }
+    if (-not $sums) { Fail 'checksums.sha256 not found in the FFmpeg-Builds release' }
     $zip = Join-Path $Tmp $name
     Get-Url $pick.Asset.browser_download_url $zip
-    Assert-Sha256 $zip (Find-Sha256 (Get-Text $sums.browser_download_url) $name)
+    $sha = Find-Sha256 (Get-Text $sums.browser_download_url) $name
+    Assert-Sha256 $zip $sha
     $out = Join-Path $Tmp 'ffmpeg'
     Expand-Archive -LiteralPath $zip -DestinationPath $out -Force
     $exe = Get-ChildItem $out -Recurse -Filter 'ffmpeg.exe' | Where-Object { $_.Directory.Name -eq 'bin' } | Select-Object -First 1
@@ -192,15 +198,18 @@ if ($RefreshTools -or -not (Test-Path $Ffmpeg)) {
     Copy-Item $exe.FullName $Ffmpeg -Force
     $lic = Get-ChildItem $out -Recurse -Filter 'LICENSE*' | Select-Object -First 1
     if ($lic) { Copy-Item $lic.FullName (Join-Path $ToolLic 'ffmpeg-LICENSE.txt') -Force }
-    @(
-        "FFmpeg build: $name",
-        'Licensed under the GNU LGPL v2.1 or later (this is an LGPL build: no GPL-only components).',
-        'Build scripts: https://github.com/BtbN/FFmpeg-Builds',
-        'FFmpeg source code: https://ffmpeg.org/download.html',
-        "Downloaded: $(Get-Date -Format 'yyyy-MM-dd')"
-    ) | Set-Content (Join-Path $ToolLic 'ffmpeg-BUILD.txt') -Encoding UTF8
     $Versions['ffmpeg-asset'] = $name
+    $Versions['ffmpeg-sha256'] = $sha
+    $Versions['ffmpeg-date'] = Get-Date -Format 'yyyy-MM-dd'
 }
+@(
+    "FFmpeg build: $($Versions['ffmpeg-asset'])",
+    "SHA-256 of that file: $($Versions['ffmpeg-sha256'])",
+    'Licensed under the GNU LGPL v3 or later (built with --enable-version3; no GPL-only or nonfree components).',
+    "Builds and build scripts: https://github.com/$FfmpegRepo (formerly BtbN/FFmpeg-Builds)",
+    'FFmpeg source code: https://ffmpeg.org/download.html',
+    "Downloaded: $($Versions['ffmpeg-date'])"
+) | Set-Content (Join-Path $ToolLic 'ffmpeg-BUILD.txt') -Encoding UTF8
 $encoders = (Invoke-Checked 'ffmpeg -encoders' { & $Ffmpeg -hide_banner -encoders }) -join "`n"
 foreach ($enc in 'libmp3lame', 'libopus', 'aac') {
     if ($encoders -notmatch "(?m)^\s*A\S*\s+$enc\s") { Fail "ffmpeg is missing the '$enc' encoder (Spoteye needs libmp3lame, libopus and aac)" }
