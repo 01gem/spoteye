@@ -16,14 +16,15 @@ Full guide: [SETUP.md](https://github.com/01gem/spoteye/blob/v1.2.0/SETUP.md).
 
 **Install:** unzip to `%LOCALAPPDATA%\Programs\Spoteye` (not Program Files) and run `Spoteye.exe`.
 SmartScreen may warn on first run: More info -> Run anyway.
+The README.txt inside the zip is from 1.1.0 and only covers Spotify links; SETUP.md (linked above and attached) is the current guide.
 
 **First run:** answer the two questions. For Spotify links, create an app at https://developer.spotify.com/dashboard
 (Spotify Premium needed), add the Redirect URI `http://127.0.0.1:8765/callback`, paste the Client ID into Spoteye,
 and sign in. Spotify only returns tracks for playlists you own or collaborate on.
 
-**Bundled:** <filled in after build>. If downloads fail later: Settings -> Update yt-dlp.
+**Bundled:** yt-dlp 2026.11.23, Deno 2.9.8, FFmpeg n9.1 (LGPL v3 build from FFmpeg-Builds/FFmpeg-Builds, formerly BtbN). If downloads fail later: Settings -> Update yt-dlp.
 
-**SHA-256** (Spoteye-1.2.0-win64.zip): `<filled in after build>`
+**SHA-256** (Spoteye-1.2.0-win64.zip): `eb6bb5785df1dccb8bd345de330fc0482d96079d90414c74df3be8fece7e6339`
 
 Licensed GPL-3.0-or-later. Third-party licenses are in the zip's `licenses\` folder; source code for the bundled
 Python packages is available from https://pypi.org at the versions listed in `licenses\python\THIRD_PARTY.md`.
